@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f1f4f9">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <title>Control</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; min-height: 100%;
+      font-family: Arial, sans-serif; background: #f1f4f9;
+    }
+    body { padding: 10px; min-height: 100vh; }
+    main {
+      width: 100%; min-height: calc(100vh - 20px);
+      padding: 16px 10px; background: white; border-radius: 16px;
+    }
+    h1 { text-align: center; font-size: clamp(24px, 7vw, 34px); margin: 10px 0 25px; }
+    .datos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; width: 100%; }
+    .dato { min-width: 0; padding: 16px 2px; text-align: center; background: #e8efff; border-radius: 12px; }
+    .dato b { font-size: clamp(11px, 3.5vw, 15px); }
+    .dato h2 { font-size: clamp(19px, 6vw, 30px); overflow-wrap: anywhere; margin: 15px 0; }
+    input, button {
+      display: block; width: 100%; min-height: 58px; margin-top: 16px;
+      padding: 14px; font-size: 19px; border-radius: 12px;
+    }
+    input { border: 2px solid #cbd5e1; }
+    button { background: #2563eb; color: white; border: none; font-weight: bold; cursor: pointer; }
+    button:disabled { opacity: .6; }
+    .cambiar { background: #0f766e; }
+    .atras { background: #d97706; }
+    .reiniciar { background: #64748b; }
+    .secundarios {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 18px;
+    }
+    .secundarios button {
+      min-height: 38px;
+      margin-top: 0;
+      padding: 8px 4px;
+      font-size: 12px;
+      border-radius: 8px;
+    }
+    table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: clamp(12px, 3.8vw, 17px); margin-top: 20px; }
+    th, td { padding: 12px 2px; text-align: center; overflow-wrap: anywhere; border-bottom: 1px solid #ddd; }
+    th { background: #f1f4f9; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>CONTROL</h1>
+    <section class="datos">
+      <div class="dato"><b>TOTAL</b><h2 id="total">600 €</h2></div>
+      <div class="dato"><b>RESTO</b><h2 id="resto">600 €</h2></div>
+      <div class="dato"><b>SUMA</b><h2 id="suma">0 €</h2></div>
+    </section>
+
+    <input id="valor" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="Cantidad">
+    <button id="anadir" onclick="anadirValor()">AÑADIR</button>
+
+    <table>
+      <thead><tr><th>N.º</th><th>Cantidad</th><th>Acumulado</th></tr></thead>
+      <tbody id="historial"></tbody>
+    </table>
+
+    <button class="reiniciar" onclick="reiniciar()">REINICIAR</button>
+
+    <div class="secundarios">
+      <button class="cambiar" onclick="cambiarTotal()">CAMBIAR TOTAL</button>
+      <button class="atras" onclick="deshacerUltimo()">DESHACER ÚLTIMO</button>
+    </div>
+  </main>
+
+  <script>
+    const CLAVE = "control600_datos_v1";
+    let datos = cargar();
+
+    function cargar() {
+      try {
+        const guardado = JSON.parse(localStorage.getItem(CLAVE));
+        if (guardado && Array.isArray(guardado.movimientos)) {
+          return {
+            total: Number.isFinite(Number(guardado.total)) ? Number(guardado.total) : 600,
+            movimientos: guardado.movimientos.map(Number).filter(n => Number.isFinite(n) && n > 0)
+          };
+        }
+      } catch (e) {}
+      return { total: 600, movimientos: [] };
+    }
+
+    function guardar() {
+      localStorage.setItem(CLAVE, JSON.stringify(datos));
+    }
+
+    function formato(numero) {
+      return Number(numero).toLocaleString("es-ES", {
+        minimumFractionDigits: 2, maximumFractionDigits: 2
+      });
+    }
+
+    function actualizarPantalla() {
+      const suma = datos.movimientos.reduce((a, b) => a + b, 0);
+      document.getElementById("total").textContent = formato(datos.total) + " €";
+      document.getElementById("suma").textContent = formato(suma) + " €";
+      document.getElementById("resto").textContent = formato(datos.total - suma) + " €";
+
+      const historial = document.getElementById("historial");
+      historial.innerHTML = "";
+      let acumulado = 0;
+      datos.movimientos.forEach((valor, indice) => {
+        acumulado += valor;
+        const fila = document.createElement("tr");
+        [indice + 1, formato(valor) + " €", formato(acumulado) + " €"].forEach(texto => {
+          const celda = document.createElement("td");
+          celda.textContent = texto;
+          fila.appendChild(celda);
+        });
+        historial.appendChild(fila);
+      });
+    }
+
+    function cambiarTotal() {
+      const nuevo = prompt("Nuevo total:", String(datos.total));
+      if (nuevo === null) return;
+      const cantidad = Number(nuevo.trim().replace(",", "."));
+      if (!Number.isFinite(cantidad) || cantidad <= 0) {
+        alert("Introduce un total válido.");
+        return;
+      }
+      datos.total = cantidad;
+      guardar();
+      actualizarPantalla();
+    }
+
+    function anadirValor() {
+      const campo = document.getElementById("valor");
+      const boton = document.getElementById("anadir");
+      const valor = Number(String(campo.value).replace(",", "."));
+      if (!Number.isFinite(valor) || valor <= 0) {
+        alert("Introduce una cantidad válida.");
+        return;
+      }
+      datos.movimientos.push(valor);
+      guardar();
+      actualizarPantalla();
+      campo.value = "";
+      boton.blur();
+    }
+
+    function deshacerUltimo() {
+      if (datos.movimientos.length === 0) {
+        alert("No hay movimientos para deshacer.");
+        return;
+      }
+      datos.movimientos.pop();
+      guardar();
+      actualizarPantalla();
+    }
+
+    function reiniciar() {
+      if (!confirm("¿Borrar todos los movimientos?")) return;
+      datos.movimientos = [];
+      guardar();
+      actualizarPantalla();
+    }
+
+    document.getElementById("valor").addEventListener("keydown", e => {
+      if (e.key === "Enter") anadirValor();
+    });
+
+    actualizarPantalla();
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
+    }
+  </script>
+</body>
+</html>
